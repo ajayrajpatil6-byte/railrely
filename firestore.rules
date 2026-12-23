@@ -1,0 +1,251 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTrainTicket(data) {
+      return data.sellerUid is string && data.sellerUid.size() >= 1 && data.sellerUid.size() <= 128 &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 60 &&
+             data.buyerUid is string && data.buyerUid.size() <= 128 &&
+             data.buyerDisplayName is string && data.buyerDisplayName.size() <= 60 &&
+             data.trainNumber is string && data.trainNumber.size() >= 1 && data.trainNumber.size() <= 12 &&
+             data.trainName is string && data.trainName.size() >= 1 && data.trainName.size() <= 80 &&
+             data.fromCode is string && data.fromCode.size() >= 2 && data.fromCode.size() <= 6 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 80 &&
+             data.toCode is string && data.toCode.size() >= 2 && data.toCode.size() <= 6 &&
+             data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 80 &&
+             data.departureTimeLabel is string && data.departureTimeLabel.size() >= 4 && data.departureTimeLabel.size() <= 10 &&
+             data.arrivalTimeLabel is string && data.arrivalTimeLabel.size() >= 4 && data.arrivalTimeLabel.size() <= 10 &&
+             data.minutesUntilDeparture is int && data.minutesUntilDeparture >= 1 && data.minutesUntilDeparture <= 1440 &&
+             data.durationLabel is string && data.durationLabel.size() >= 2 && data.durationLabel.size() <= 20 &&
+             data.classCode in ['1A', '2A', '3A', 'CC', 'SL'] &&
+             data.coach is string && data.coach.size() >= 1 && data.coach.size() <= 8 &&
+             data.seatNumber is string && data.seatNumber.size() >= 1 && data.seatNumber.size() <= 10 &&
+             data.berthType is string && data.berthType.size() >= 2 && data.berthType.size() <= 24 &&
+             data.maskedPnr is string && data.maskedPnr.size() >= 3 && data.maskedPnr.size() <= 16 &&
+             data.originalFare is int && data.originalFare >= 1 && data.originalFare <= 10000 &&
+             data.relayPrice is int && data.relayPrice >= 1 && data.relayPrice <= data.originalFare &&
+             data.cancellationReason is string && data.cancellationReason.size() <= 160 &&
+             data.platformNote is string && data.platformNote.size() <= 120 &&
+             data.intermediateStops is string && data.intermediateStops.size() <= 300 &&
+             data.status in ['AVAILABLE', 'BOOKED', 'WITHDRAWN'] &&
+             data.relayPassCode is string && data.relayPassCode.size() <= 20 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookingPassPrivate(data) {
+      return data.ticketId is string && isValidId(data.ticketId) &&
+             data.passengerName is string && data.passengerName.size() >= 2 && data.passengerName.size() <= 80 &&
+             data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30 &&
+             data.idType is string && data.idType.size() >= 2 && data.idType.size() <= 40 &&
+             data.relayPassCode is string && data.relayPassCode.size() >= 4 && data.relayPassCode.size() <= 20 &&
+             data.trainSummary is string && data.trainSummary.size() >= 3 && data.trainSummary.size() <= 120 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRouteAlert(data) {
+      return data.fromCode is string && data.fromCode.size() <= 6 &&
+             data.toCode is string && data.toCode.size() <= 6 &&
+             data.preferredClassCode in ['ALL', '1A', '2A', '3A', 'CC', 'SL'] &&
+             data.maxPrice is int && data.maxPrice >= 1 && data.maxPrice <= 10000 &&
+             data.windowLabel is string && data.windowLabel.size() >= 2 && data.windowLabel.size() <= 30 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Owner-only user profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().userId == request.auth.uid &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Private PII booking passes owned strictly by the buyer
+      match /passes/{passId} {
+        allow get: if isValidId(userId) && isValidId(passId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(passId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['ticketId', 'passengerName', 'phone', 'idType', 'relayPassCode', 'trainSummary', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['ticketId', 'passengerName', 'phone', 'idType', 'relayPassCode', 'trainSummary', 'createdAt', 'updatedAt']) &&
+                         isValidBookingPassPrivate(incoming());
+
+        allow update: if isValidId(userId) &&
+                         isValidId(passId) &&
+                         isOwner(userId) &&
+                         isValidBookingPassPrivate(incoming()) &&
+                         incoming().ticketId == existing().ticketId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['passengerName', 'phone', 'idType', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(passId) && isOwner(userId);
+      }
+
+      // Private departure-date route alerts owned strictly by the user
+      match /alerts/{alertId} {
+        allow get: if isValidId(userId) && isValidId(alertId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(alertId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['fromCode', 'toCode', 'preferredClassCode', 'maxPrice', 'windowLabel', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['fromCode', 'toCode', 'preferredClassCode', 'maxPrice', 'windowLabel', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidRouteAlert(incoming());
+
+        allow update: if isValidId(userId) &&
+                         isValidId(alertId) &&
+                         isOwner(userId) &&
+                         isValidRouteAlert(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['active', 'maxPrice', 'windowLabel', 'preferredClassCode', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(alertId) && isOwner(userId);
+      }
+    }
+
+    // Shared departure-date cancelled train ticket marketplace (zero PII stored)
+    match /tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (
+        existing().status == 'AVAILABLE' ||
+        existing().sellerUid == request.auth.uid ||
+        existing().buyerUid == request.auth.uid
+      );
+
+      // Rules are not filters: client queries MUST filter by status == 'AVAILABLE',
+      // sellerUid == uid, or buyerUid == uid.
+      allow list: if isSignedIn() && (
+        existing().status == 'AVAILABLE' ||
+        existing().sellerUid == request.auth.uid ||
+        existing().buyerUid == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().keys().hasAll([
+                         'sellerUid', 'sellerName', 'buyerUid', 'buyerDisplayName',
+                         'trainNumber', 'trainName', 'fromCode', 'fromName', 'toCode', 'toName',
+                         'departureTimeLabel', 'arrivalTimeLabel', 'minutesUntilDeparture', 'durationLabel',
+                         'classCode', 'coach', 'seatNumber', 'berthType', 'maskedPnr',
+                         'originalFare', 'relayPrice', 'cancellationReason', 'platformNote',
+                         'intermediateStops', 'status', 'relayPassCode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sellerUid', 'sellerName', 'buyerUid', 'buyerDisplayName',
+                         'trainNumber', 'trainName', 'fromCode', 'fromName', 'toCode', 'toName',
+                         'departureTimeLabel', 'arrivalTimeLabel', 'minutesUntilDeparture', 'durationLabel',
+                         'classCode', 'coach', 'seatNumber', 'berthType', 'maskedPnr',
+                         'originalFare', 'relayPrice', 'cancellationReason', 'platformNote',
+                         'intermediateStops', 'status', 'relayPassCode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().sellerUid == request.auth.uid &&
+                       incoming().buyerUid == '' &&
+                       incoming().buyerDisplayName == '' &&
+                       incoming().relayPassCode == '' &&
+                       incoming().status == 'AVAILABLE' &&
+                       isValidTrainTicket(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       isValidTrainTicket(incoming()) &&
+                       incoming().sellerUid == existing().sellerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Claim / Book an available seat
+                         (
+                           existing().status == 'AVAILABLE' &&
+                           incoming().status == 'BOOKED' &&
+                           incoming().buyerUid == request.auth.uid &&
+                           incoming().buyerDisplayName.size() >= 2 &&
+                           incoming().relayPassCode.size() >= 4 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerUid', 'buyerDisplayName', 'relayPassCode', 'updatedAt'])
+                         ) ||
+                         // Action 2: Buyer cancels & re-releases their booked seat back to the board
+                         (
+                           existing().status == 'BOOKED' &&
+                           existing().buyerUid == request.auth.uid &&
+                           incoming().status == 'AVAILABLE' &&
+                           incoming().buyerUid == '' &&
+                           incoming().buyerDisplayName == '' &&
+                           incoming().relayPassCode == '' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerUid', 'buyerDisplayName', 'relayPassCode', 'cancellationReason', 'updatedAt'])
+                         ) ||
+                         // Action 3: Seller withdraws their available listing
+                         (
+                           existing().sellerUid == request.auth.uid &&
+                           existing().status == 'AVAILABLE' &&
+                           incoming().status == 'WITHDRAWN' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         // Action 4: Seller re-lists a withdrawn listing
+                         (
+                           existing().sellerUid == request.auth.uid &&
+                           existing().status == 'WITHDRAWN' &&
+                           incoming().status == 'AVAILABLE' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       existing().sellerUid == request.auth.uid &&
+                       existing().status != 'BOOKED';
+    }
+  }
+}

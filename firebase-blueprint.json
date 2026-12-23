@@ -1,0 +1,109 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated RailRelay traveler profile metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Traveler display name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "TrainTicket": {
+      "title": "TrainTicket",
+      "description": "A departure-date cancelled train ticket released for relay booking. No PII is stored here.",
+      "type": "object",
+      "properties": {
+        "sellerUid": { "type": "string", "description": "Firebase Auth UID of the releasing passenger." },
+        "sellerName": { "type": "string", "description": "Public display name (e.g. Elena R.)." },
+        "buyerUid": { "type": "string", "description": "Firebase Auth UID of the claiming traveler, or empty string when available." },
+        "buyerDisplayName": { "type": "string", "description": "Display name of claiming traveler, or empty string." },
+        "trainNumber": { "type": "string", "description": "Train identifier number." },
+        "trainName": { "type": "string", "description": "Express train name." },
+        "fromCode": { "type": "string", "description": "Origin station code." },
+        "fromName": { "type": "string", "description": "Origin station name." },
+        "toCode": { "type": "string", "description": "Destination station code." },
+        "toName": { "type": "string", "description": "Destination station name." },
+        "departureTimeLabel": { "type": "string", "description": "24h departure time string." },
+        "arrivalTimeLabel": { "type": "string", "description": "24h arrival time string." },
+        "minutesUntilDeparture": { "type": "integer", "description": "Relative minutes until departure." },
+        "durationLabel": { "type": "string", "description": "Trip duration display text." },
+        "classCode": { "type": "string", "enum": ["1A", "2A", "3A", "CC", "SL"], "description": "Rail travel class code." },
+        "coach": { "type": "string", "description": "Coach code." },
+        "seatNumber": { "type": "string", "description": "Seat or berth number." },
+        "berthType": { "type": "string", "description": "Berth type (Window, Lower, etc.)." },
+        "maskedPnr": { "type": "string", "description": "Masked PNR reference." },
+        "originalFare": { "type": "integer", "description": "Original face-value fare in USD." },
+        "relayPrice": { "type": "integer", "description": "Same-day relay price in USD (<= originalFare)." },
+        "cancellationReason": { "type": "string", "description": "Brief reason passenger released the ticket." },
+        "platformNote": { "type": "string", "description": "Platform or boarding tip." },
+        "intermediateStops": { "type": "string", "description": "Pipe-delimited intermediate stops." },
+        "status": { "type": "string", "enum": ["AVAILABLE", "BOOKED", "WITHDRAWN"], "description": "Lifecycle status of the released seat." },
+        "relayPassCode": { "type": "string", "description": "Relay confirmation pass code generated when booked." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "sellerUid", "sellerName", "buyerUid", "buyerDisplayName",
+        "trainNumber", "trainName", "fromCode", "fromName", "toCode", "toName",
+        "departureTimeLabel", "arrivalTimeLabel", "minutesUntilDeparture", "durationLabel",
+        "classCode", "coach", "seatNumber", "berthType", "maskedPnr",
+        "originalFare", "relayPrice", "cancellationReason", "platformNote",
+        "intermediateStops", "status", "relayPassCode", "createdAt", "updatedAt"
+      ]
+    },
+    "BookingPassPrivate": {
+      "title": "BookingPassPrivate",
+      "description": "Private traveler PII and boarding pass details owned strictly by the booking user.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "description": "ID of the parent ticket in /tickets." },
+        "passengerName": { "type": "string", "description": "Full traveler name matching government ID." },
+        "phone": { "type": "string", "description": "Traveler mobile number (private PII)." },
+        "idType": { "type": "string", "description": "Government ID type carried." },
+        "relayPassCode": { "type": "string", "description": "Relay boarding pass code." },
+        "trainSummary": { "type": "string", "description": "Compact route and train summary." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["ticketId", "passengerName", "phone", "idType", "relayPassCode", "trainSummary", "createdAt", "updatedAt"]
+    },
+    "RouteAlert": {
+      "title": "RouteAlert",
+      "description": "User-owned departure-date route alert watching for cancelled train tickets.",
+      "type": "object",
+      "properties": {
+        "fromCode": { "type": "string", "description": "Origin station code." },
+        "toCode": { "type": "string", "description": "Destination station code." },
+        "preferredClassCode": { "type": "string", "description": "Preferred class code or ALL." },
+        "maxPrice": { "type": "integer", "description": "Maximum relay fare in USD." },
+        "windowLabel": { "type": "string", "description": "Preferred departure window." },
+        "active": { "type": "boolean", "description": "Whether alert matching is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["fromCode", "toCode", "preferredClassCode", "maxPrice", "windowLabel", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only traveler profile document."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/TrainTicket" },
+      "description": "Shared departure-date cancelled train ticket marketplace (no PII stored)."
+    },
+    "/users/{userId}/passes/{passId}": {
+      "schema": { "$ref": "#/entities/BookingPassPrivate" },
+      "description": "Owner-only private booking pass records containing traveler phone and ID type."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/RouteAlert" },
+      "description": "Owner-only route cancellation alerts."
+    }
+  }
+}

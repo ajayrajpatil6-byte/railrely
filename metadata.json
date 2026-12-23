@@ -1,0 +1,6 @@
+{
+  "name": "RailRelay",
+  "description": "Book last-minute cancelled train tickets released on departure date, or release your own ticket when plans change.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
