@@ -20,8 +20,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -30,9 +33,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +75,8 @@ fun ReleaseTicketScreen(
     var arrTime by remember { mutableStateOf("19:05") }
     var duration by remember { mutableStateOf("3h 35m") }
     var minutesUntil by remember { mutableLongStateOf(165L) }
-    var stops by remember { mutableStateOf("Central Junction|Midtown Rail") }
+    var travelDay by remember { mutableStateOf("TODAY") }
+    var stops by remember { mutableStateOf("Vadodara Jn|Surat") }
     var selectedClass by remember { mutableStateOf(TravelClass.BUSINESS.code) }
     var coach by remember { mutableStateOf("B2") }
     var seatNumber by remember { mutableStateOf("") }
@@ -78,10 +84,27 @@ fun ReleaseTicketScreen(
     var pnrCode by remember { mutableStateOf("") }
     var originalFareText by remember { mutableStateOf("") }
     var relayPriceText by remember { mutableStateOf("") }
+    var availableSeats by remember { mutableIntStateOf(1) }
+    var forNeedy by remember { mutableStateOf(false) }
     var sellerName by remember { mutableStateOf(defaultSellerName) }
     var platformNote by remember { mutableStateOf("Confirmed seat • Instant handoff") }
     var selectedReason by remember { mutableStateOf(SeedData.cancellationReasons.first()) }
+    var presetSearch by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val filteredPresets = remember(presetSearch) {
+        val q = presetSearch.trim().lowercase()
+        if (q.isEmpty()) SeedData.popularPresets
+        else SeedData.popularPresets.filter { preset ->
+            preset.trainName.lowercase().contains(q) ||
+                preset.trainNumber.contains(q) ||
+                preset.fromName.lowercase().contains(q) ||
+                preset.toName.lowercase().contains(q) ||
+                preset.fromCode.lowercase().contains(q) ||
+                preset.toCode.lowercase().contains(q) ||
+                preset.stops.lowercase().contains(q)
+        }
+    }
 
     val origFareLong = originalFareText.toLongOrNull() ?: 0L
     val relayPriceLong = relayPriceText.toLongOrNull() ?: 0L
@@ -113,7 +136,7 @@ fun ReleaseTicketScreen(
         }
 
         item(key = "presets") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
@@ -128,8 +151,35 @@ fun ReleaseTicketScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                OutlinedTextField(
+                    value = presetSearch,
+                    onValueChange = { presetSearch = it },
+                    placeholder = { Text("Search Karnataka train (e.g. Gol Gumbaz, Hubballi)…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (presetSearch.isNotEmpty()) {
+                            IconButton(onClick = { presetSearch = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.cd_clear_search)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("release_preset_search")
+                )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(SeedData.popularPresets, key = { it.trainNumber }) { preset ->
+                    items(filteredPresets, key = { it.trainNumber }) { preset ->
                         AssistChip(
                             onClick = {
                                 trainNumber = preset.trainNumber
@@ -145,16 +195,16 @@ fun ReleaseTicketScreen(
                                 selectedClass = preset.classCode
                                 coach = preset.coach
                                 seatNumber = "12A"
-                                pnrCode = "RL${preset.trainNumber}9K"
+                                pnrCode = "28${preset.trainNumber}914"
                                 originalFareText = preset.originalFare.toString()
                                 relayPriceText = preset.suggestedRelayFare.toString()
                                 stops = preset.stops
-                                if (sellerName.isBlank()) sellerName = defaultSellerName.ifBlank { "Alex P." }
+                                if (sellerName.isBlank()) sellerName = defaultSellerName.ifBlank { "Rahul S." }
                                 errorMessage = null
                             },
                             label = {
                                 Text(
-                                    text = "${preset.fromCode}→${preset.toCode} #${preset.trainNumber}",
+                                    text = "${preset.trainName} (${preset.fromCode}→${preset.toCode})",
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             },
@@ -210,7 +260,7 @@ fun ReleaseTicketScreen(
                     ) {
                         OutlinedTextField(
                             value = fromCode,
-                            onValueChange = { fromCode = it.uppercase().take(4); errorMessage = null },
+                            onValueChange = { fromCode = it.uppercase().take(5); errorMessage = null },
                             label = { Text(stringResource(R.string.release_from_code)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -238,7 +288,7 @@ fun ReleaseTicketScreen(
                         }
                         OutlinedTextField(
                             value = toCode,
-                            onValueChange = { toCode = it.uppercase().take(4); errorMessage = null },
+                            onValueChange = { toCode = it.uppercase().take(5); errorMessage = null },
                             label = { Text(stringResource(R.string.release_to_code)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -265,6 +315,26 @@ fun ReleaseTicketScreen(
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "Travel day",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = travelDay == "TODAY",
+                            onClick = { travelDay = "TODAY" },
+                            label = { Text("Today (Same day)") },
+                            modifier = Modifier.testTag("release_day_today_chip")
+                        )
+                        FilterChip(
+                            selected = travelDay == "TOMORROW",
+                            onClick = { travelDay = "TOMORROW" },
+                            label = { Text("Tomorrow (1 day before)") },
+                            modifier = Modifier.testTag("release_day_tomorrow_chip")
                         )
                     }
 
@@ -439,6 +509,97 @@ fun ReleaseTicketScreen(
                         )
                     }
 
+                    Text(
+                        text = "How many tickets are you offering?",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items((1..6).toList()) { count ->
+                            FilterChip(
+                                selected = availableSeats == count,
+                                onClick = { availableSeats = count },
+                                label = {
+                                    Text(if (count == 1) "1 ticket" else "$count tickets")
+                                },
+                                modifier = Modifier.testTag("release_seats_chip_$count")
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (forNeedy) MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VolunteerActivism,
+                                    contentDescription = null,
+                                    tint = if (forNeedy) MaterialTheme.colorScheme.onTertiaryContainer
+                                    else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Share for needy travelers",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (forNeedy) MaterialTheme.colorScheme.onTertiaryContainer
+                                        else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Highlighted on board • paid with a small discount",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (forNeedy) MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = forNeedy,
+                                onCheckedChange = { checked ->
+                                    forNeedy = checked
+                                    if (checked && origFareLong > 1L) {
+                                        val discounted = ((origFareLong * 9L) / 10L).coerceIn(1L, origFareLong - 1L)
+                                        if (relayPriceLong <= 0L || relayPriceLong >= origFareLong) {
+                                            relayPriceText = discounted.toString()
+                                        }
+                                    } else if (checked && relayPriceText == "0") {
+                                        relayPriceText = ""
+                                    }
+                                    errorMessage = null
+                                },
+                                modifier = Modifier.testTag("release_for_needy_switch")
+                            )
+                        }
+                    }
+
+                    if (forNeedy && origFareLong > 1L) {
+                        val suggestedDiscount = ((origFareLong * 9L) / 10L).coerceIn(1L, origFareLong - 1L)
+                        AssistChip(
+                            onClick = {
+                                relayPriceText = suggestedDiscount.toString()
+                                errorMessage = null
+                            },
+                            label = {
+                                Text("Apply 10% needy discount (₹$suggestedDiscount)")
+                            },
+                            modifier = Modifier.testTag("apply_needy_discount_chip")
+                        )
+                    }
+
                     OutlinedTextField(
                         value = sellerName,
                         onValueChange = { sellerName = it },
@@ -508,11 +669,21 @@ fun ReleaseTicketScreen(
                             pnrCode.length < 6 ->
                                 errorMessage = "PNR must be at least 6 characters."
                             relayPriceLong <= 0L ->
-                                errorMessage = "Enter a valid relay price in dollars."
+                                errorMessage = "Enter a valid relay price in rupees."
+                            forNeedy && origFareLong <= 1L ->
+                                errorMessage = "Enter the original ticket fare in rupees to offer a discount."
+                            forNeedy && relayPriceLong >= origFareLong ->
+                                errorMessage = "Offer a small discount below the original fare (₹$origFareLong) for needy travelers."
                             origFareLong > 0L && relayPriceLong > origFareLong ->
-                                errorMessage = "Relay price cannot exceed original face value ($$origFareLong)."
+                                errorMessage = "Relay price cannot exceed original face value (₹$origFareLong)."
                             else -> {
                                 errorMessage = null
+                                val effectiveOriginal = if (origFareLong > 0L) origFareLong else relayPriceLong
+                                val effectiveMinutesUntil = if (travelDay == "TOMORROW") {
+                                    (if (minutesUntil > 1440L) minutesUntil else minutesUntil + 1440L).coerceIn(1441L, 2880L)
+                                } else {
+                                    minutesUntil.coerceIn(1L, 1440L)
+                                }
                                 onPublishTicket(
                                     CloudTicketDraft(
                                         trainNumber = trainNumber,
@@ -523,15 +694,18 @@ fun ReleaseTicketScreen(
                                         toName = toName,
                                         departureTimeLabel = depTime,
                                         arrivalTimeLabel = arrTime,
-                                        minutesUntilDeparture = minutesUntil,
+                                        minutesUntilDeparture = effectiveMinutesUntil,
+                                        travelDay = travelDay,
                                         durationLabel = duration,
                                         classCode = selectedClass,
                                         coach = coach,
                                         seatNumber = seatNumber,
                                         berthType = berthType,
                                         pnrRaw = pnrCode,
-                                        originalFare = if (origFareLong > 0L) origFareLong else relayPriceLong,
-                                        relayPrice = relayPriceLong,
+                                        originalFare = effectiveOriginal,
+                                        relayPrice = relayPriceLong.coerceIn(1L, effectiveOriginal),
+                                        availableSeats = availableSeats.toLong(),
+                                        forNeedy = forNeedy,
                                         sellerName = sellerName,
                                         cancellationReason = selectedReason,
                                         platformNote = platformNote,

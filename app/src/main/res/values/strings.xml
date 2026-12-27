@@ -1,13 +1,13 @@
 <resources>
     <string name="app_name">RailRelay</string>
-    <string name="brand_tagline">Same-Day Cancelled Train Seats</string>
+    <string name="brand_tagline">Today &amp; Tomorrow Cancelled Train Seats</string>
     <string name="nav_board">Board</string>
     <string name="nav_release">Release</string>
     <string name="nav_trips">Trips</string>
     <string name="nav_alerts">Alerts</string>
 
-    <string name="hero_badge_live">LIVE TODAY</string>
-    <string name="hero_headline">Seats freed on today\'s sold trains</string>
+    <string name="hero_badge_live">LIVE NOW</string>
+    <string name="hero_headline">Cancelled seats for today &amp; tomorrow</string>
     <string name="hero_subhead">%1$d verified tickets ready to claim now</string>
     <string name="hero_avg_saving">Avg. %1$d%% off</string>
     <string name="search_placeholder">Search train, city or station…</string>
@@ -43,7 +43,7 @@
     <string name="detail_total_payable">Total payable</string>
     <string name="detail_passenger_header">Traveler Details</string>
     <string name="detail_passenger_name_label">Full name (as on ID)</string>
-    <string name="detail_passenger_phone_label">Mobile number</string>
+    <string name="detail_passenger_phone_label">Mobile number (+91)</string>
     <string name="detail_passenger_id_label">Government ID type</string>
     <string name="detail_confirm_book">Confirm &amp; Book Seat</string>
     <string name="detail_booked_success_title">Seat Confirmed!</string>
@@ -51,7 +51,7 @@
     <string name="detail_view_pass">Open Relay Pass</string>
 
     <string name="release_title">Release Your Ticket</string>
-    <string name="release_subtitle">Plans changed on departure date? Hand off your confirmed seat directly to a waiting traveler.</string>
+    <string name="release_subtitle">Plans changed today or tomorrow? Hand off your confirmed seat up to 1 day before departure.</string>
     <string name="release_quick_fill">Quick-fill popular train</string>
     <string name="release_section_train">Train &amp; Route</string>
     <string name="release_section_seat">Coach &amp; PNR</string>
@@ -69,8 +69,8 @@
     <string name="release_coach">Coach</string>
     <string name="release_seat">Seat / Berth #</string>
     <string name="release_pnr">Original PNR (6–10 chars)</string>
-    <string name="release_original_fare">Original fare ($)</string>
-    <string name="release_relay_price">Relay price ($)</string>
+    <string name="release_original_fare">Original fare (₹)</string>
+    <string name="release_relay_price">Relay price (₹)</string>
     <string name="release_seller_name">Your display name</string>
     <string name="release_platform">Platform / Boarding note</string>
     <string name="release_submit">Publish to Live Board</string>
@@ -89,7 +89,7 @@
     <string name="trips_withdraw_listing">Withdraw Listing</string>
     <string name="trips_relist_seat">Re-list on Board</string>
     <string name="trips_pass_code_label">RELAY PASS CODE</string>
-    <string name="trips_scan_hint">Show this pass &amp; matching ID to the conductor when boarding</string>
+    <string name="trips_scan_hint">Show this pass &amp; matching ID to the TTE when boarding</string>
     <string name="trips_claimed_by">Claimed by %1$s</string>
     <string name="trips_rerelease_confirm_title">Cancel &amp; re-release seat?</string>
     <string name="trips_rerelease_confirm_body">This will immediately return your seat on %1$s back to the Live Board so another traveler can book it.</string>
@@ -97,7 +97,7 @@
     <string name="trips_cancel_keep">Keep Pass</string>
 
     <string name="alerts_title">Departure Alerts</string>
-    <string name="alerts_subtitle">Watch sold-out routes on departure date and spot instant matches as passengers cancel.</string>
+    <string name="alerts_subtitle">Watch sold-out routes for today or tomorrow and spot instant matches as passengers cancel.</string>
     <string name="alerts_add_cta">New Alert</string>
     <string name="alerts_empty_title">No route alerts active</string>
     <string name="alerts_empty_body">Track a route and max price so you never miss a last-minute cancelled berth.</string>
@@ -105,7 +105,7 @@
     <string name="alerts_watching">Watching for cancellations…</string>
     <string name="alerts_view_matches">View Seats</string>
     <string name="alerts_dialog_title">Create Departure Alert</string>
-    <string name="alerts_max_price">Max price ($)</string>
+    <string name="alerts_max_price">Max price (₹)</string>
     <string name="alerts_save">Save Alert</string>
     <string name="alerts_delete_desc">Delete route alert</string>
     <string name="alerts_toggle_desc">Toggle alert active state</string>
@@ -119,4 +119,30 @@
     <string name="cd_empty_alerts_art">Illustration of a railway signal lamp sending alert rings</string>
     <string name="cd_qr_pass">Boarding pass verification barcode</string>
     <string name="cd_close_dialog">Close dialog</string>
+
+    <string name="dev_notice_title">Early Development Preview</string>
+    <string name="dev_notice_message">This app is in the developing stage. Your reviews and ratings help us improve.</string>
+    <string name="dev_notice_button">Got it</string>
+
+    <string name="cd_find_nearest_station">Find nearest railway station using location</string>
+    <string name="nearest_station_label">Nearest: %1$s (%2$s) • %3$d km</string>
+    <string name="nearest_station_filter_action">Show</string>
+    <string name="nearest_station_locating">Finding your nearest station…</string>
+    <string name="location_permission_denied">Location permission is needed to find your nearest station.</string>
+    <string name="location_services_off">Turn on location services on your phone to find your nearest station.</string>
+    <string name="location_unavailable">Could not get your location right now. Please try again.</string>
+
+    <string name="update_version_label">App version v%1$s</string>
+    <string name="update_check_button">Check for Updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You\'re on the latest version (v%1$s).</string>
+    <string name="update_available_title">Update available: v%1$s</string>
+    <string name="update_open_button">Download Update</string>
+    <string name="update_check_failed">Could not check for updates right now. Please try again.</string>
+    <string name="update_no_link">New version v%1$s is out, but no download link is set yet.</string>
+
+    <string name="auth_recent_accounts">Recent accounts</string>
+    <string name="cd_remove_recent_account">Remove recent account</string>
+    <string name="auth_remember_login">Remember login for next time</string>
+    <string name="auth_remember_login_note">Uses Google Sign-In securely (no password saved)</string>
 </resources>

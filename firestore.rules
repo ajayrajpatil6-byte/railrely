@@ -53,7 +53,8 @@ service cloud.firestore {
              data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 80 &&
              data.departureTimeLabel is string && data.departureTimeLabel.size() >= 4 && data.departureTimeLabel.size() <= 10 &&
              data.arrivalTimeLabel is string && data.arrivalTimeLabel.size() >= 4 && data.arrivalTimeLabel.size() <= 10 &&
-             data.minutesUntilDeparture is int && data.minutesUntilDeparture >= 1 && data.minutesUntilDeparture <= 1440 &&
+             data.minutesUntilDeparture is int && data.minutesUntilDeparture >= 1 && data.minutesUntilDeparture <= 2880 &&
+             data.get('travelDay', 'TODAY') in ['TODAY', 'TOMORROW'] &&
              data.durationLabel is string && data.durationLabel.size() >= 2 && data.durationLabel.size() <= 20 &&
              data.classCode in ['1A', '2A', '3A', 'CC', 'SL'] &&
              data.coach is string && data.coach.size() >= 1 && data.coach.size() <= 8 &&
@@ -62,6 +63,8 @@ service cloud.firestore {
              data.maskedPnr is string && data.maskedPnr.size() >= 3 && data.maskedPnr.size() <= 16 &&
              data.originalFare is int && data.originalFare >= 1 && data.originalFare <= 10000 &&
              data.relayPrice is int && data.relayPrice >= 1 && data.relayPrice <= data.originalFare &&
+             data.get('availableSeats', 1) is int && data.get('availableSeats', 1) >= 1 && data.get('availableSeats', 1) <= 6 &&
+             data.get('forNeedy', false) is bool &&
              data.cancellationReason is string && data.cancellationReason.size() <= 160 &&
              data.platformNote is string && data.platformNote.size() <= 120 &&
              data.intermediateStops is string && data.intermediateStops.size() <= 300 &&
@@ -87,10 +90,17 @@ service cloud.firestore {
              data.toCode is string && data.toCode.size() <= 6 &&
              data.preferredClassCode in ['ALL', '1A', '2A', '3A', 'CC', 'SL'] &&
              data.maxPrice is int && data.maxPrice >= 1 && data.maxPrice <= 10000 &&
+             data.get('ticketsNeeded', 1) is int && data.get('ticketsNeeded', 1) >= 1 && data.get('ticketsNeeded', 1) <= 6 &&
              data.windowLabel is string && data.windowLabel.size() >= 2 && data.windowLabel.size() <= 30 &&
              data.active is bool &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    // Public app version metadata (read-only for signed-in clients; updated via Firebase Console)
+    match /appConfig/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list, write: if false;
     }
 
     // Owner-only user profile
@@ -146,7 +156,7 @@ service cloud.firestore {
                          isValidId(alertId) &&
                          isOwner(userId) &&
                          incoming().keys().hasAll(['fromCode', 'toCode', 'preferredClassCode', 'maxPrice', 'windowLabel', 'active', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['fromCode', 'toCode', 'preferredClassCode', 'maxPrice', 'windowLabel', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['fromCode', 'toCode', 'preferredClassCode', 'maxPrice', 'ticketsNeeded', 'windowLabel', 'active', 'createdAt', 'updatedAt']) &&
                          isValidRouteAlert(incoming());
 
         allow update: if isValidId(userId) &&
@@ -154,7 +164,7 @@ service cloud.firestore {
                          isOwner(userId) &&
                          isValidRouteAlert(incoming()) &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['active', 'maxPrice', 'windowLabel', 'preferredClassCode', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['active', 'maxPrice', 'ticketsNeeded', 'windowLabel', 'preferredClassCode', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(alertId) && isOwner(userId);
       }
@@ -190,8 +200,8 @@ service cloud.firestore {
                          'sellerUid', 'sellerName', 'buyerUid', 'buyerDisplayName',
                          'trainNumber', 'trainName', 'fromCode', 'fromName', 'toCode', 'toName',
                          'departureTimeLabel', 'arrivalTimeLabel', 'minutesUntilDeparture', 'durationLabel',
-                         'classCode', 'coach', 'seatNumber', 'berthType', 'maskedPnr',
-                         'originalFare', 'relayPrice', 'cancellationReason', 'platformNote',
+                         'travelDay', 'classCode', 'coach', 'seatNumber', 'berthType', 'maskedPnr',
+                         'originalFare', 'relayPrice', 'availableSeats', 'forNeedy', 'cancellationReason', 'platformNote',
                          'intermediateStops', 'status', 'relayPassCode', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().sellerUid == request.auth.uid &&

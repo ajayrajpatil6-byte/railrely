@@ -423,7 +423,7 @@ private fun ReleasedListingCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Relay price: $${ticket.relayPrice}",
+                    text = "Relay price: ₹${ticket.relayPrice}",
                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
                     color = MaterialTheme.colorScheme.primary
                 )

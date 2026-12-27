@@ -142,7 +142,7 @@ fun TicketDetailScreen(
                         )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = "$${ticket.relayPrice}",
+                                text = "₹${ticket.relayPrice}",
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MonoFontFamily),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -150,7 +150,7 @@ fun TicketDetailScreen(
                             if (ticket.savingsAmount > 0L) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Save $${ticket.savingsAmount}",
+                                    text = "Save ₹${ticket.savingsAmount}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = VerifiedGreen,
                                     fontWeight = FontWeight.Bold,
@@ -301,7 +301,7 @@ fun TicketDetailScreen(
                             DetailMiniStat(label = "CLASS", value = ticket.travelClass.shortName)
                             DetailMiniStat(label = "COACH", value = ticket.coach)
                             DetailMiniStat(label = "SEAT", value = ticket.seatNumber)
-                            DetailMiniStat(label = "BERTH", value = ticket.berthType)
+                            DetailMiniStat(label = "TICKETS", value = "${ticket.availableSeats}")
                         }
                     }
                 }
@@ -481,19 +481,19 @@ fun TicketDetailScreen(
                         )
                         FareRow(
                             label = stringResource(R.string.detail_original_fare),
-                            value = "$${ticket.originalFare}",
+                            value = "₹${ticket.originalFare}",
                             strikethrough = ticket.savingsAmount > 0L
                         )
                         if (ticket.savingsAmount > 0L) {
                             FareRow(
                                 label = stringResource(R.string.detail_relay_discount),
-                                value = "-$${ticket.savingsAmount} (${ticket.discountPercent}% off)",
+                                value = "-₹${ticket.savingsAmount} (${ticket.discountPercent}% off)",
                                 highlightColor = VerifiedGreen
                             )
                         }
                         FareRow(
                             label = stringResource(R.string.detail_service_fee),
-                            value = "$0 (Free)",
+                            value = "₹0 (Free)",
                             highlightColor = VerifiedGreen
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -506,7 +506,7 @@ fun TicketDetailScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "$${ticket.relayPrice}",
+                                text = "₹${ticket.relayPrice}",
                                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold

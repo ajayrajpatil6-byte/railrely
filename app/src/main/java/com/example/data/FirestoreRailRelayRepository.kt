@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import com.example.BuildConfig
 import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -18,6 +19,19 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlin.random.Random
+
+sealed interface AppUpdateStatus {
+    data object Idle : AppUpdateStatus
+    data object Checking : AppUpdateStatus
+    data class UpToDate(val currentVersion: String) : AppUpdateStatus
+    data class UpdateAvailable(
+        val latestVersionName: String,
+        val latestVersionCode: Long,
+        val updateUrl: String,
+        val releaseNotes: String
+    ) : AppUpdateStatus
+    data class Error(val message: String) : AppUpdateStatus
+}
 
 class FirestoreRailRelayRepository(
     private val db: FirebaseFirestore,
@@ -177,15 +191,73 @@ class FirestoreRailRelayRepository(
     suspend fun seedSampleTicketsIfEmpty(): Result<Int> {
         return try {
             val uid = requireUserId()
-            val existing = db.collection("tickets")
-                .whereEqualTo("status", TicketStatus.AVAILABLE.name)
-                .limit(1)
+            val legacyUsaRoutes = setOf(
+                "2150:NYC:BOS",
+                "182:WAS:PHL",
+                "508:SEA:PDX",
+                "352:CHI:DET",
+                "774:LAX:SAN",
+                "68:TOR:MTL",
+                "54:NYC:CHI",
+                "532:SFO:SAC"
+            )
+            val legacyUsaAlertRoutes = setOf("NYC:BOS", "SEA:PDX")
+
+            val cleanupBatch = db.batch()
+            var cleanupCount = 0
+
+            val myTickets = db.collection("tickets")
+                .whereEqualTo("sellerUid", uid)
                 .get()
                 .await()
-            if (!existing.isEmpty) {
+            val existingKeys = mutableSetOf<String>()
+            myTickets.documents.forEach { doc ->
+                val status = doc.getString("status").orEmpty()
+                val key = "${doc.getString("trainNumber")}:${doc.getString("fromCode")}:${doc.getString("toCode")}"
+                if (status == TicketStatus.AVAILABLE.name && key in legacyUsaRoutes) {
+                    cleanupBatch.delete(doc.reference)
+                    cleanupCount++
+                } else {
+                    existingKeys.add(key)
+                }
+            }
+
+            val myAlerts = db.collection("users").document(uid)
+                .collection("alerts")
+                .get()
+                .await()
+            myAlerts.documents.forEach { doc ->
+                val alertKey = "${doc.getString("fromCode")}:${doc.getString("toCode")}"
+                if (alertKey in legacyUsaAlertRoutes) {
+                    cleanupBatch.delete(doc.reference)
+                    cleanupCount++
+                }
+            }
+
+            if (cleanupCount > 0) {
+                cleanupBatch.commit().await()
+            }
+
+            val existing = db.collection("tickets")
+                .whereEqualTo("status", TicketStatus.AVAILABLE.name)
+                .limit(60)
+                .get()
+                .await()
+            existing.documents.forEach { doc ->
+                val key = "${doc.getString("trainNumber")}:${doc.getString("fromCode")}:${doc.getString("toCode")}"
+                if (key !in legacyUsaRoutes) {
+                    existingKeys.add(key)
+                }
+            }
+
+            val missingSamples = SeedData.initialTickets().filter { sample ->
+                val key = "${sample.trainNumber}:${sample.fromCode}:${sample.toCode}"
+                key !in existingKeys
+            }
+            if (missingSamples.isEmpty()) {
                 return Result.success(0)
             }
-            addSampleDeparturesInternal(uid)
+            seedTicketsListInternal(uid, missingSamples)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -197,7 +269,7 @@ class FirestoreRailRelayRepository(
     suspend fun addSampleDepartures(): Result<Int> {
         return try {
             val uid = requireUserId()
-            addSampleDeparturesInternal(uid)
+            seedTicketsListInternal(uid, SeedData.initialTickets())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -206,9 +278,11 @@ class FirestoreRailRelayRepository(
         }
     }
 
-    private suspend fun addSampleDeparturesInternal(uid: String): Result<Int> {
+    private suspend fun seedTicketsListInternal(
+        uid: String,
+        samples: List<TrainTicketEntity>
+    ): Result<Int> {
         val batch = db.batch()
-        val samples = SeedData.initialTickets()
         samples.forEach { sample ->
             val docRef = db.collection("tickets").document()
             batch.set(
@@ -226,7 +300,8 @@ class FirestoreRailRelayRepository(
                     "toName" to sample.toName.take(80),
                     "departureTimeLabel" to sample.departureTimeLabel.take(10),
                     "arrivalTimeLabel" to sample.arrivalTimeLabel.take(10),
-                    "minutesUntilDeparture" to sample.minutesUntilDeparture.toLong().coerceIn(1L, 1440L),
+                    "minutesUntilDeparture" to sample.minutesUntilDeparture.toLong().coerceIn(1L, 2880L),
+                    "travelDay" to if (sample.minutesUntilDeparture > 1440) "TOMORROW" else "TODAY",
                     "durationLabel" to sample.durationLabel.take(20),
                     "classCode" to sample.classCode,
                     "coach" to sample.coach.take(8),
@@ -235,6 +310,8 @@ class FirestoreRailRelayRepository(
                     "maskedPnr" to maskPnrCode(sample.pnrCode),
                     "originalFare" to sample.originalFare.toLong().coerceIn(1L, 10000L),
                     "relayPrice" to sample.relayPrice.toLong().coerceIn(1L, sample.originalFare.toLong().coerceAtLeast(1L)),
+                    "availableSeats" to 1L,
+                    "forNeedy" to false,
                     "cancellationReason" to sample.cancellationReason.take(160),
                     "platformNote" to sample.platformNote.take(120),
                     "intermediateStops" to sample.intermediateStops.take(300),
@@ -258,6 +335,7 @@ class FirestoreRailRelayRepository(
                         "toCode" to alert.toCode.uppercase().take(6),
                         "preferredClassCode" to alert.preferredClassCode,
                         "maxPrice" to alert.maxPrice.toLong().coerceIn(1L, 10000L),
+                        "ticketsNeeded" to 1L,
                         "windowLabel" to alert.windowLabel.take(30),
                         "active" to alert.isActive,
                         "createdAt" to FieldValue.serverTimestamp(),
@@ -293,7 +371,8 @@ class FirestoreRailRelayRepository(
                     "toName" to draft.toName.trim().ifBlank { draft.toCode.trim().uppercase() }.take(80),
                     "departureTimeLabel" to draft.departureTimeLabel.trim().ifBlank { "15:30" }.take(10),
                     "arrivalTimeLabel" to draft.arrivalTimeLabel.trim().ifBlank { "19:00" }.take(10),
-                    "minutesUntilDeparture" to draft.minutesUntilDeparture.coerceIn(1L, 1440L),
+                    "minutesUntilDeparture" to draft.minutesUntilDeparture.coerceIn(1L, 2880L),
+                    "travelDay" to if (draft.travelDay == "TOMORROW" || draft.minutesUntilDeparture > 1440L) "TOMORROW" else "TODAY",
                     "durationLabel" to draft.durationLabel.trim().ifBlank { "3h 30m" }.take(20),
                     "classCode" to draft.classCode,
                     "coach" to draft.coach.trim().ifBlank { "B1" }.take(8),
@@ -302,6 +381,8 @@ class FirestoreRailRelayRepository(
                     "maskedPnr" to maskPnrCode(draft.pnrRaw),
                     "originalFare" to originalFare,
                     "relayPrice" to relayPrice,
+                    "availableSeats" to draft.availableSeats.coerceIn(1L, 6L),
+                    "forNeedy" to draft.forNeedy,
                     "cancellationReason" to draft.cancellationReason.trim().take(160),
                     "platformNote" to draft.platformNote.trim().take(120),
                     "intermediateStops" to draft.intermediateStops.trim().take(300),
@@ -449,7 +530,8 @@ class FirestoreRailRelayRepository(
         toCode: String,
         preferredClassCode: String,
         maxPrice: Long,
-        windowLabel: String
+        windowLabel: String,
+        ticketsNeeded: Long = 1L
     ): Result<Unit> {
         var path = "users/unauthenticated/alerts"
         return try {
@@ -462,6 +544,7 @@ class FirestoreRailRelayRepository(
                     "toCode" to toCode.trim().uppercase().take(6),
                     "preferredClassCode" to preferredClassCode,
                     "maxPrice" to maxPrice.coerceIn(1L, 10000L),
+                    "ticketsNeeded" to ticketsNeeded.coerceIn(1L, 6L),
                     "windowLabel" to windowLabel.trim().take(30),
                     "active" to true,
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -511,6 +594,41 @@ class FirestoreRailRelayRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun checkForAppUpdate(): AppUpdateStatus {
+        return try {
+            requireUserId()
+            val snap = db.collection("appConfig").document("android").get().await()
+            if (!snap.exists()) {
+                return AppUpdateStatus.UpToDate(BuildConfig.VERSION_NAME)
+            }
+            val latestCode = snap.getLong("latestVersionCode") ?: BuildConfig.VERSION_CODE.toLong()
+            val latestName = snap.getString("latestVersionName")?.trim().orEmpty()
+                .ifBlank { BuildConfig.VERSION_NAME }
+            val rawUrl = snap.getString("updateUrl")?.trim().orEmpty()
+            val safeUrl = if (rawUrl.startsWith("https://") || rawUrl.startsWith("market://")) {
+                rawUrl
+            } else {
+                ""
+            }
+            val releaseNotes = snap.getString("releaseNotes")?.trim().orEmpty()
+            if (latestCode > BuildConfig.VERSION_CODE.toLong()) {
+                AppUpdateStatus.UpdateAvailable(
+                    latestVersionName = latestName,
+                    latestVersionCode = latestCode,
+                    updateUrl = safeUrl,
+                    releaseNotes = releaseNotes
+                )
+            } else {
+                AppUpdateStatus.UpToDate(BuildConfig.VERSION_NAME)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, "appConfig/android")
+            AppUpdateStatus.Error(e.message ?: "Could not check for updates right now.")
         }
     }
 

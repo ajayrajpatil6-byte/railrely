@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.AppUpdateStatus
 import com.example.data.CloudTicketDraft
 import com.example.data.DepartureWindow
 import com.example.data.FirestoreBookingPassPrivate
@@ -33,6 +34,8 @@ data class FilterState(
     val searchQuery: String = "",
     val selectedClassCode: String = "ALL",
     val selectedWindow: DepartureWindow = DepartureWindow.ALL,
+    val ticketsNeeded: Int = 1,
+    val onlyForNeedy: Boolean = false,
     val selectedTab: AppTab = AppTab.BOARD,
     val tripsSubTab: Int = 0,
     val selectedTicketId: String? = null,
@@ -41,7 +44,8 @@ data class FilterState(
     val showAccountDialog: Boolean = false,
     val showAddAlertDialog: Boolean = false,
     val recentlyBookedTicketId: String? = null,
-    val recentlyBookedPassCode: String? = null
+    val recentlyBookedPassCode: String? = null,
+    val updateStatus: AppUpdateStatus = AppUpdateStatus.Idle
 )
 
 data class RailRelayUiState(
@@ -62,6 +66,8 @@ data class RailRelayUiState(
     val searchQuery: String = "",
     val selectedClassCode: String = "ALL",
     val selectedWindow: DepartureWindow = DepartureWindow.ALL,
+    val ticketsNeeded: Int = 1,
+    val onlyForNeedy: Boolean = false,
     val selectedTab: AppTab = AppTab.BOARD,
     val tripsSubTab: Int = 0,
     val selectedTicketDetail: FirestoreTrainTicket? = null,
@@ -69,7 +75,8 @@ data class RailRelayUiState(
     val showAccountDialog: Boolean = false,
     val showAddAlertDialog: Boolean = false,
     val recentlyBookedTicket: FirestoreTrainTicket? = null,
-    val recentlyBookedPassCode: String? = null
+    val recentlyBookedPassCode: String? = null,
+    val updateStatus: AppUpdateStatus = AppUpdateStatus.Idle
 )
 
 class RailRelayViewModel(
@@ -152,11 +159,14 @@ class RailRelayViewModel(
                 ticket.classCode.equals(filters.selectedClassCode, ignoreCase = true)
             val matchesWindow = when (filters.selectedWindow) {
                 DepartureWindow.ALL -> true
-                DepartureWindow.NEXT_2_HRS -> ticket.minutesUntilDeparture <= 120L
-                DepartureWindow.AFTERNOON -> ticket.minutesUntilDeparture in 121L..300L
-                DepartureWindow.EVENING -> ticket.minutesUntilDeparture > 300L
+                DepartureWindow.NEXT_2_HRS -> !ticket.isTomorrow && ticket.minutesUntilDeparture <= 120L
+                DepartureWindow.AFTERNOON -> !ticket.isTomorrow && ticket.minutesUntilDeparture in 121L..300L
+                DepartureWindow.EVENING -> !ticket.isTomorrow && ticket.minutesUntilDeparture > 300L
+                DepartureWindow.TOMORROW -> ticket.isTomorrow
             }
-            matchesQuery && matchesClass && matchesWindow
+            val matchesSeats = ticket.availableSeats >= filters.ticketsNeeded.toLong()
+            val matchesNeedy = !filters.onlyForNeedy || ticket.forNeedy
+            matchesQuery && matchesClass && matchesWindow && matchesSeats && matchesNeedy
         }.sortedBy { it.minutesUntilDeparture }
 
         val avgSaving = if (available.isEmpty()) 0
@@ -189,6 +199,8 @@ class RailRelayViewModel(
             searchQuery = filters.searchQuery,
             selectedClassCode = filters.selectedClassCode,
             selectedWindow = filters.selectedWindow,
+            ticketsNeeded = filters.ticketsNeeded,
+            onlyForNeedy = filters.onlyForNeedy,
             selectedTab = filters.selectedTab,
             tripsSubTab = filters.tripsSubTab,
             selectedTicketDetail = filters.selectedTicketId?.let { allKnown[it] },
@@ -196,7 +208,8 @@ class RailRelayViewModel(
             showAccountDialog = filters.showAccountDialog,
             showAddAlertDialog = filters.showAddAlertDialog,
             recentlyBookedTicket = filters.recentlyBookedTicketId?.let { allKnown[it] },
-            recentlyBookedPassCode = filters.recentlyBookedPassCode
+            recentlyBookedPassCode = filters.recentlyBookedPassCode,
+            updateStatus = filters.updateStatus
         )
     }.stateIn(
         scope = viewModelScope,
@@ -217,12 +230,14 @@ class RailRelayViewModel(
         val classOk = alert.preferredClassCode == "ALL" ||
             ticket.classCode.equals(alert.preferredClassCode, ignoreCase = true)
         val priceOk = ticket.relayPrice <= alert.maxPrice
+        val seatsOk = ticket.availableSeats >= alert.ticketsNeeded
         val windowOk = when (alert.windowLabel) {
-            "Next 2 hrs" -> ticket.minutesUntilDeparture <= 120L
-            "Evening" -> ticket.minutesUntilDeparture > 300L
+            "Next 2 hrs" -> !ticket.isTomorrow && ticket.minutesUntilDeparture <= 120L
+            "Evening" -> !ticket.isTomorrow && ticket.minutesUntilDeparture > 300L
+            "Tomorrow" -> ticket.isTomorrow
             else -> true
         }
-        return fromOk && toOk && classOk && priceOk && windowOk
+        return fromOk && toOk && classOk && priceOk && seatsOk && windowOk
     }
 
     fun selectTab(tab: AppTab) {
@@ -245,12 +260,22 @@ class RailRelayViewModel(
         filterState.update { it.copy(selectedWindow = window) }
     }
 
+    fun selectTicketsNeeded(count: Int) {
+        filterState.update { it.copy(ticketsNeeded = count.coerceIn(1, 6)) }
+    }
+
+    fun toggleOnlyForNeedy() {
+        filterState.update { it.copy(onlyForNeedy = !it.onlyForNeedy) }
+    }
+
     fun clearBoardFilters() {
         filterState.update {
             it.copy(
                 searchQuery = "",
                 selectedClassCode = "ALL",
-                selectedWindow = DepartureWindow.ALL
+                selectedWindow = DepartureWindow.ALL,
+                ticketsNeeded = 1,
+                onlyForNeedy = false
             )
         }
     }
@@ -285,8 +310,29 @@ class RailRelayViewModel(
         filterState.update { it.copy(snackbarMessage = null) }
     }
 
+    fun showMessage(message: String) {
+        filterState.update { it.copy(snackbarMessage = message) }
+    }
+
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            filterState.update { it.copy(updateStatus = AppUpdateStatus.Checking) }
+            val result = repository.checkForAppUpdate()
+            filterState.update { it.copy(updateStatus = result) }
+        }
+    }
+
     fun setShowAccountDialog(show: Boolean) {
-        filterState.update { it.copy(showAccountDialog = show) }
+        filterState.update {
+            it.copy(
+                showAccountDialog = show,
+                updateStatus = if (!show && it.updateStatus !is AppUpdateStatus.UpdateAvailable) {
+                    AppUpdateStatus.Idle
+                } else {
+                    it.updateStatus
+                }
+            )
+        }
     }
 
     fun setShowAddAlertDialog(show: Boolean) {
@@ -297,6 +343,7 @@ class RailRelayViewModel(
         val window = when (alert.windowLabel) {
             "Next 2 hrs" -> DepartureWindow.NEXT_2_HRS
             "Evening" -> DepartureWindow.EVENING
+            "Tomorrow" -> DepartureWindow.TOMORROW
             else -> DepartureWindow.ALL
         }
         filterState.update {
@@ -305,6 +352,7 @@ class RailRelayViewModel(
                 searchQuery = alert.toCode.ifBlank { alert.fromCode },
                 selectedClassCode = alert.preferredClassCode,
                 selectedWindow = window,
+                ticketsNeeded = alert.ticketsNeeded.toInt().coerceIn(1, 6),
                 selectedTicketId = null
             )
         }
@@ -407,16 +455,17 @@ class RailRelayViewModel(
         toCode: String,
         preferredClassCode: String,
         maxPrice: Long,
-        windowLabel: String
+        windowLabel: String,
+        ticketsNeeded: Long = 1L
     ) {
         viewModelScope.launch {
-            repository.addRouteAlert(fromCode, toCode, preferredClassCode, maxPrice, windowLabel)
+            repository.addRouteAlert(fromCode, toCode, preferredClassCode, maxPrice, windowLabel, ticketsNeeded)
                 .fold(
                     onSuccess = {
                         filterState.update {
                             it.copy(
                                 showAddAlertDialog = false,
-                                snackbarMessage = "Alert saved for ${fromCode.uppercase()} → ${toCode.uppercase()}."
+                                snackbarMessage = "Alert saved for ${fromCode.uppercase()} → ${toCode.uppercase()} ($ticketsNeeded ticket(s))."
                             )
                         }
                     },

@@ -4,11 +4,11 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 enum class TravelClass(val code: String, val displayName: String, val shortName: String) {
-    EXEC("1A", "Executive / First", "1A Exec"),
-    BUSINESS("2A", "Business Sleeper", "2A Biz"),
-    COMFORT("3A", "Comfort Coach", "3A AC"),
-    CHAIR("CC", "Express Chair Car", "Chair"),
-    SLEEPER("SL", "Night Sleeper", "Sleeper");
+    EXEC("1A", "AC First Class", "1A First"),
+    BUSINESS("2A", "AC 2-Tier Sleeper", "2A AC"),
+    COMFORT("3A", "AC 3-Tier Sleeper", "3A AC"),
+    CHAIR("CC", "AC Chair Car", "Chair Car"),
+    SLEEPER("SL", "Sleeper Class", "Sleeper");
 
     companion object {
         fun fromCode(code: String): TravelClass =
@@ -28,10 +28,11 @@ enum class TicketStatus {
 }
 
 enum class DepartureWindow(val label: String) {
-    ALL("All today"),
+    ALL("All days"),
     NEXT_2_HRS("Next 2 hrs"),
-    AFTERNOON("Afternoon"),
-    EVENING("Evening")
+    AFTERNOON("Later today"),
+    EVENING("Evening"),
+    TOMORROW("Tomorrow")
 }
 
 @Entity(tableName = "released_tickets")

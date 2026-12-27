@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,17 +16,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AirlineSeatReclineExtra
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +52,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
+import com.example.data.AppUpdateStatus
 import com.example.data.FirestoreTrainTicket
 import com.example.data.TicketStatus
 import com.example.ui.theme.MonoFontFamily
@@ -166,11 +170,10 @@ fun BoardingPassTicketCard(
     }
 
     Surface(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .testTag("ticket_card_${ticket.id}")
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
+            .testTag("ticket_card_${ticket.id}"),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
@@ -329,13 +332,29 @@ fun BoardingPassTicketCard(
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
+                        val seatCountLabel = if (ticket.availableSeats > 1L) " • ${ticket.availableSeats} tickets" else ""
                         Text(
-                            text = "${ticket.berthType} • ${stringResource(R.string.ticket_pnr_verified)}",
+                            text = "${ticket.berthType}$seatCountLabel • ${stringResource(R.string.ticket_pnr_verified)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (ticket.forNeedy) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "FOR NEEDY",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 
@@ -358,7 +377,7 @@ fun BoardingPassTicketCard(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "$${ticket.originalFare}",
+                                text = "₹${ticket.originalFare}",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = MonoFontFamily,
                                     textDecoration = TextDecoration.LineThrough
@@ -369,11 +388,48 @@ fun BoardingPassTicketCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "$${ticket.relayPrice}",
+                        text = "₹${ticket.relayPrice}",
                         style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFontFamily),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+
+            if (trailingBadge == null && ticket.ticketStatus == TicketStatus.AVAILABLE) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ticket_zero_fee),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.ticket_claim_cta),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -386,9 +442,25 @@ fun DepartureCountdownChip(
     isUrgent: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val isTomorrow = countdown.equals("Tomorrow", ignoreCase = true)
+    val bgColor = when {
+        isUrgent -> SignalVermilionContainer
+        isTomorrow -> MaterialTheme.colorScheme.primaryContainer
+        else -> SignalAmberContainer
+    }
+    val fgColor = when {
+        isUrgent -> SignalVermilionOnContainer
+        isTomorrow -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> SignalAmberOnContainer
+    }
+    val iconTint = when {
+        isUrgent -> SignalVermilion
+        isTomorrow -> MaterialTheme.colorScheme.primary
+        else -> SignalAmber
+    }
     Surface(
         modifier = modifier,
-        color = if (isUrgent) SignalVermilionContainer else SignalAmberContainer,
+        color = bgColor,
         shape = CircleShape
     ) {
         Row(
@@ -398,14 +470,14 @@ fun DepartureCountdownChip(
             Icon(
                 imageVector = if (isUrgent) Icons.Rounded.Bolt else Icons.Rounded.Schedule,
                 contentDescription = null,
-                tint = if (isUrgent) SignalVermilion else SignalAmber,
+                tint = iconTint,
                 modifier = Modifier.size(13.dp)
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text(
-                text = "IN $countdown",
+                text = if (isTomorrow) "TOMORROW" else "IN $countdown",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isUrgent) SignalVermilionOnContainer else SignalAmberOnContainer,
+                color = fgColor,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -513,6 +585,9 @@ fun RailQrBarcode(
 fun CloudAccountDialog(
     displayName: String,
     email: String,
+    updateStatus: AppUpdateStatus,
+    onCheckForUpdates: () -> Unit,
+    onOpenUpdateUrl: (String) -> Unit,
     onDismiss: () -> Unit,
     onAddSampleDepartures: () -> Unit,
     onSignOut: () -> Unit
@@ -548,17 +623,153 @@ fun CloudAccountDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Surface(
-                    color = VerifiedGreenContainer,
-                    shape = RoundedCornerShape(10.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Cloud Sync Active • Live Firestore Board",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VerifiedGreenOnContainer,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    Surface(
+                        color = VerifiedGreenContainer,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "Cloud Sync Active",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VerifiedGreenOnContainer,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_version_label, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                when (updateStatus) {
+                    AppUpdateStatus.Idle -> Unit
+                    AppUpdateStatus.Checking -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = stringResource(R.string.update_checking),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    is AppUpdateStatus.UpToDate -> {
+                        Surface(
+                            color = VerifiedGreenContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_up_to_date, updateStatus.currentVersion),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VerifiedGreenOnContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                    is AppUpdateStatus.UpdateAvailable -> {
+                        Surface(
+                            color = SignalAmberContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.update_available_title,
+                                        updateStatus.latestVersionName
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = SignalAmberOnContainer,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (updateStatus.releaseNotes.isNotBlank()) {
+                                    Text(
+                                        text = updateStatus.releaseNotes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SignalAmberOnContainer
+                                    )
+                                }
+                                if (updateStatus.updateUrl.isNotBlank()) {
+                                    Button(
+                                        onClick = { onOpenUpdateUrl(updateStatus.updateUrl) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("download_update_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(stringResource(R.string.update_open_button))
+                                    }
+                                } else {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_no_link,
+                                            updateStatus.latestVersionName
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SignalAmberOnContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is AppUpdateStatus.Error -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_check_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onCheckForUpdates,
+                    enabled = updateStatus != AppUpdateStatus.Checking,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("check_updates_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.update_check_button))
                 }
                 OutlinedButton(
                     onClick = onAddSampleDepartures,

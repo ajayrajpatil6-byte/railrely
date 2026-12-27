@@ -1,13 +1,20 @@
 package com.example
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -16,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.ConfirmationNumber
@@ -26,8 +35,11 @@ import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -46,6 +58,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -61,6 +75,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.FirestoreRailRelayRepository
+import com.example.data.IndianStations
 import com.example.ui.AppTab
 import com.example.ui.RailRelayUiState
 import com.example.ui.RailRelayViewModel
@@ -72,6 +87,7 @@ import com.example.ui.screens.LiveBoardScreen
 import com.example.ui.screens.MyTripsScreen
 import com.example.ui.screens.ReleaseTicketScreen
 import com.example.ui.screens.TicketDetailScreen
+import com.example.ui.screens.saveRecentAccount
 import com.example.ui.screens.signOutFromRailRelay
 import com.example.ui.theme.RailRelayTheme
 import com.google.firebase.Firebase
@@ -94,11 +110,33 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RailRelayAuthRoot() {
+    val context = LocalContext.current
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var showDevNotice by rememberSaveable { mutableStateOf(true) }
+
+    val firstLaunchPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(showDevNotice) {
+        if (!showDevNotice) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val alreadyPrompted = prefs.getBoolean(KEY_PROMPTED_LOCATION, false)
+            if (!alreadyPrompted && !IndianStations.hasCoarseLocationPermission(context)) {
+                prefs.edit().putBoolean(KEY_PROMPTED_LOCATION, true).apply()
+                firstLaunchPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            } else if (!alreadyPrompted) {
+                prefs.edit().putBoolean(KEY_PROMPTED_LOCATION, true).apply()
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            auth.currentUser?.let { signedIn ->
+                saveRecentAccount(context, signedIn.email, signedIn.displayName)
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
@@ -136,6 +174,54 @@ private fun RailRelayAuthRoot() {
             )
         }
     }
+
+    if (showDevNotice) {
+        DevelopmentNoticeDialog(onDismiss = { showDevNotice = false })
+    }
+}
+
+@Composable
+private fun DevelopmentNoticeDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.RateReview,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+        },
+        title = {
+            Text(
+                text = stringResource(R.string.dev_notice_title),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.dev_notice_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dev_notice_dismiss_button")
+            ) {
+                Text(stringResource(R.string.dev_notice_button))
+            }
+        }
+    )
 }
 
 private data class NavDestination(
@@ -199,6 +285,17 @@ private fun RailRelayAppShell(
         CloudAccountDialog(
             displayName = uiState.userDisplayName,
             email = uiState.userEmail,
+            updateStatus = uiState.updateStatus,
+            onCheckForUpdates = viewModel::checkForUpdates,
+            onOpenUpdateUrl = { url ->
+                if (url.startsWith("https://") || url.startsWith("market://")) {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }.onFailure {
+                        viewModel.showMessage("Could not open update link.")
+                    }
+                }
+            },
             onDismiss = { viewModel.setShowAccountDialog(false) },
             onAddSampleDepartures = { viewModel.addSampleDepartures() },
             onSignOut = {
@@ -337,13 +434,20 @@ private fun RailRelayAppShell(
                                 onSearchChanged = viewModel::updateSearchQuery,
                                 onClassSelected = viewModel::selectClassFilter,
                                 onWindowSelected = viewModel::selectWindowFilter,
+                                onTicketsNeededSelected = viewModel::selectTicketsNeeded,
+                                onToggleForNeedy = viewModel::toggleOnlyForNeedy,
                                 onTicketClick = viewModel::openTicketDetail,
                                 onClearFilters = viewModel::clearBoardFilters,
                                 onOpenAccountDialog = { viewModel.setShowAccountDialog(true) },
+                                onOpenUpdates = {
+                                    viewModel.setShowAccountDialog(true)
+                                    viewModel.checkForUpdates()
+                                },
                                 onCreateAlertShortcut = {
                                     viewModel.selectTab(AppTab.ALERTS)
                                     viewModel.setShowAddAlertDialog(true)
-                                }
+                                },
+                                onShowMessage = viewModel::showMessage
                             )
                             AppTab.RELEASE -> ReleaseTicketScreen(
                                 defaultSellerName = uiState.userDisplayName,
@@ -374,3 +478,7 @@ private fun RailRelayAppShell(
         }
     }
 }
+
+private const val PREFS_NAME = "railrelay_prefs"
+private const val KEY_PROMPTED_LOCATION = "prompted_location_permission"
+

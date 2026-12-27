@@ -33,6 +33,7 @@ data class FirestoreTrainTicket(
     val departureTimeLabel: String = "",
     val arrivalTimeLabel: String = "",
     val minutesUntilDeparture: Long = 60L,
+    val travelDay: String = "TODAY",
     val durationLabel: String = "",
     val classCode: String = "3A",
     val coach: String = "",
@@ -41,6 +42,8 @@ data class FirestoreTrainTicket(
     val maskedPnr: String = "",
     val originalFare: Long = 0L,
     val relayPrice: Long = 0L,
+    val availableSeats: Long = 1L,
+    val forNeedy: Boolean = false,
     val cancellationReason: String = "",
     val platformNote: String = "",
     val intermediateStops: String = "",
@@ -62,11 +65,17 @@ data class FirestoreTrainTicket(
     val savingsAmount: Long
         get() = (originalFare - relayPrice).coerceAtLeast(0L)
 
+    val isTomorrow: Boolean
+        get() = travelDay.equals("TOMORROW", ignoreCase = true) || minutesUntilDeparture > 1440L
+
     val isUrgentDeparture: Boolean
-        get() = minutesUntilDeparture <= 90L
+        get() = !isTomorrow && minutesUntilDeparture <= 90L
 
     val countdownLabel: String
         get() {
+            if (isTomorrow) {
+                return "Tomorrow"
+            }
             val mins = minutesUntilDeparture.coerceAtLeast(15L).toInt()
             val hrs = mins / 60
             val rem = mins % 60
@@ -88,7 +97,7 @@ data class FirestoreBookingPassPrivate(
     val ticketId: String = "",
     val passengerName: String = "",
     val phone: String = "",
-    val idType: String = "Passport",
+    val idType: String = "Aadhaar Card",
     val relayPassCode: String = "",
     val trainSummary: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -102,7 +111,8 @@ data class FirestoreRouteAlert(
     val fromCode: String = "",
     val toCode: String = "",
     val preferredClassCode: String = "ALL",
-    val maxPrice: Long = 100L,
+    val maxPrice: Long = 2000L,
+    val ticketsNeeded: Long = 1L,
     val windowLabel: String = "Any today",
     val active: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -119,6 +129,7 @@ data class CloudTicketDraft(
     val departureTimeLabel: String,
     val arrivalTimeLabel: String,
     val minutesUntilDeparture: Long,
+    val travelDay: String = "TODAY",
     val durationLabel: String,
     val classCode: String,
     val coach: String,
@@ -127,6 +138,8 @@ data class CloudTicketDraft(
     val pnrRaw: String,
     val originalFare: Long,
     val relayPrice: Long,
+    val availableSeats: Long = 1L,
+    val forNeedy: Boolean = false,
     val sellerName: String,
     val cancellationReason: String,
     val platformNote: String,

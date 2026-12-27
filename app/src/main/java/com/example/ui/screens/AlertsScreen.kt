@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,7 +71,7 @@ fun AlertsScreen(
     uiState: RailRelayUiState,
     onOpenAddDialog: () -> Unit,
     onDismissAddDialog: () -> Unit,
-    onSaveAlert: (from: String, to: String, classCode: String, maxPrice: Long, windowLabel: String) -> Unit,
+    onSaveAlert: (from: String, to: String, classCode: String, maxPrice: Long, windowLabel: String, ticketsNeeded: Long) -> Unit,
     onToggleAlert: (FirestoreRouteAlert) -> Unit,
     onDeleteAlert: (String) -> Unit,
     onViewMatches: (FirestoreRouteAlert) -> Unit,
@@ -261,7 +262,7 @@ private fun RouteAlertCard(
                             )
                         }
                         Text(
-                            text = "${if (alert.preferredClassCode == "ALL") "Any class" else alert.preferredClassCode} • Max $${alert.maxPrice} • ${alert.windowLabel}",
+                            text = "${if (alert.preferredClassCode == "ALL") "Any class" else alert.preferredClassCode} • ${alert.ticketsNeeded} ticket(s) • Max ₹${alert.maxPrice} • ${alert.windowLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -341,14 +342,15 @@ private fun RouteAlertCard(
 @Composable
 private fun CreateAlertDialog(
     onDismiss: () -> Unit,
-    onSave: (from: String, to: String, classCode: String, maxPrice: Long, windowLabel: String) -> Unit
+    onSave: (from: String, to: String, classCode: String, maxPrice: Long, windowLabel: String, ticketsNeeded: Long) -> Unit
 ) {
-    var fromCode by remember { mutableStateOf("NYC") }
-    var toCode by remember { mutableStateOf("BOS") }
-    var maxPriceText by remember { mutableStateOf("120") }
+    var fromCode by remember { mutableStateOf("NDLS") }
+    var toCode by remember { mutableStateOf("MMCT") }
+    var maxPriceText by remember { mutableStateOf("2500") }
+    var ticketsNeeded by remember { mutableIntStateOf(1) }
     var classCode by remember { mutableStateOf("ALL") }
-    var windowLabel by remember { mutableStateOf("Any today") }
-    val windows = listOf("Any today", "Next 2 hrs", "Evening")
+    var windowLabel by remember { mutableStateOf("Any day") }
+    val windows = listOf("Any day", "Next 2 hrs", "Evening", "Tomorrow")
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -363,7 +365,7 @@ private fun CreateAlertDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = fromCode,
-                        onValueChange = { fromCode = it.uppercase().take(4) },
+                        onValueChange = { fromCode = it.uppercase().take(5) },
                         label = { Text("From") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -373,7 +375,7 @@ private fun CreateAlertDialog(
                     )
                     OutlinedTextField(
                         value = toCode,
-                        onValueChange = { toCode = it.uppercase().take(4) },
+                        onValueChange = { toCode = it.uppercase().take(5) },
                         label = { Text("To") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -393,6 +395,22 @@ private fun CreateAlertDialog(
                         .fillMaxWidth()
                         .testTag("alert_max_price_input")
                 )
+
+                Text(
+                    text = "Tickets needed",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items((1..6).toList()) { count ->
+                        FilterChip(
+                            selected = ticketsNeeded == count,
+                            onClick = { ticketsNeeded = count },
+                            label = { Text("$count") },
+                            modifier = Modifier.testTag("alert_tickets_chip_$count")
+                        )
+                    }
+                }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
@@ -425,8 +443,8 @@ private fun CreateAlertDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val price = maxPriceText.toLongOrNull()?.coerceIn(10L, 10000L) ?: 150L
-                    onSave(fromCode, toCode, classCode, price, windowLabel)
+                    val price = maxPriceText.toLongOrNull()?.coerceIn(10L, 10000L) ?: 2500L
+                    onSave(fromCode, toCode, classCode, price, windowLabel, ticketsNeeded.toLong())
                 },
                 modifier = Modifier.testTag("save_alert_button")
             ) {
