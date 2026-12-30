@@ -38,7 +38,9 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -200,32 +202,26 @@ fun LiveBoardScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     val hasUpdate = uiState.updateStatus is AppUpdateStatus.UpdateAvailable
-                    Surface(
+                    FilledTonalButton(
                         onClick = onOpenUpdates,
-                        shape = CircleShape,
-                        color = if (hasUpdate) SignalAmberBright else MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("header_update_button")
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (hasUpdate) SignalAmberBright else MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = if (hasUpdate) Color(0xFF3E2200) else MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
+                        modifier = Modifier.testTag("header_update_button")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SystemUpdate,
-                                contentDescription = "Check for app updates",
-                                tint = if (hasUpdate) Color(0xFF3E2200) else MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Update",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (hasUpdate) Color(0xFF3E2200) else MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = "Check for app updates",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Update",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
                     IconButton(

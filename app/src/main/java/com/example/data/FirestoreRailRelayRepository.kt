@@ -604,9 +604,18 @@ class FirestoreRailRelayRepository(
             if (!snap.exists()) {
                 return AppUpdateStatus.UpToDate(BuildConfig.VERSION_NAME)
             }
-            val latestCode = snap.getLong("latestVersionCode") ?: BuildConfig.VERSION_CODE.toLong()
-            val latestName = snap.getString("latestVersionName")?.trim().orEmpty()
-                .ifBlank { BuildConfig.VERSION_NAME }
+            val rawCode = snap.get("latestVersionCode")
+            val latestCode = when (rawCode) {
+                is Number -> rawCode.toLong()
+                is String -> rawCode.trim().toLongOrNull()
+                else -> null
+            } ?: BuildConfig.VERSION_CODE.toLong()
+            val rawName = snap.get("latestVersionName")
+            val latestName = when (rawName) {
+                is String -> rawName.trim()
+                is Number -> rawName.toString()
+                else -> ""
+            }.ifBlank { BuildConfig.VERSION_NAME }
             val rawUrl = snap.getString("updateUrl")?.trim().orEmpty()
             val safeUrl = if (rawUrl.startsWith("https://") || rawUrl.startsWith("market://")) {
                 rawUrl

@@ -120,10 +120,6 @@
     <string name="cd_qr_pass">Boarding pass verification barcode</string>
     <string name="cd_close_dialog">Close dialog</string>
 
-    <string name="dev_notice_title">Early Development Preview</string>
-    <string name="dev_notice_message">This app is in the developing stage. Your reviews and ratings help us improve.</string>
-    <string name="dev_notice_button">Got it</string>
-
     <string name="cd_find_nearest_station">Find nearest railway station using location</string>
     <string name="nearest_station_label">Nearest: %1$s (%2$s) • %3$d km</string>
     <string name="nearest_station_filter_action">Show</string>

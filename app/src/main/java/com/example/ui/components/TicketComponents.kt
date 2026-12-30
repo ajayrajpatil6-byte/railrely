@@ -811,3 +811,165 @@ fun CloudAccountDialog(
         }
     )
 }
+
+@Composable
+fun AppUpdateDialog(
+    updateStatus: AppUpdateStatus,
+    onCheckAgain: () -> Unit,
+    onOpenUpdateUrl: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+        },
+        title = {
+            Text(
+                text = "App Update",
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Current installed version: v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                when (updateStatus) {
+                    AppUpdateStatus.Idle, AppUpdateStatus.Checking -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = stringResource(R.string.update_checking),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    is AppUpdateStatus.UpToDate -> {
+                        Surface(
+                            color = VerifiedGreenContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_up_to_date, updateStatus.currentVersion),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = VerifiedGreenOnContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                    is AppUpdateStatus.UpdateAvailable -> {
+                        Surface(
+                            color = SignalAmberContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.update_available_title,
+                                        updateStatus.latestVersionName
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = SignalAmberOnContainer,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (updateStatus.releaseNotes.isNotBlank()) {
+                                    Text(
+                                        text = updateStatus.releaseNotes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SignalAmberOnContainer
+                                    )
+                                }
+                                if (updateStatus.updateUrl.isNotBlank()) {
+                                    Button(
+                                        onClick = { onOpenUpdateUrl(updateStatus.updateUrl) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("dialog_download_update_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(stringResource(R.string.update_open_button))
+                                    }
+                                } else {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_no_link,
+                                            updateStatus.latestVersionName
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SignalAmberOnContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is AppUpdateStatus.Error -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = updateStatus.message.ifBlank {
+                                    stringResource(R.string.update_check_failed)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onCheckAgain,
+                enabled = updateStatus != AppUpdateStatus.Checking,
+                modifier = Modifier.testTag("dialog_check_again_button")
+            ) {
+                Text("Check Again")
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dialog_update_close_button")
+            ) {
+                Text("Close")
+            }
+        }
+    )
+}
