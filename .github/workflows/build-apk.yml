@@ -21,21 +21,36 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Configure Android SDK and accept licenses
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Configure Android SDK and licenses
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          mkdir -p "$SDK_DIR/licenses"
           if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
+          if [ ! -f .env ]; then
+            touch .env
           fi
 
       - name: Restore debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
+            RESTORED=0
             if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
-            else
+              if tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore 2>/dev/null && [ -s debug.keystore ]; then
+                RESTORED=1
+              fi
+            fi
+            if [ "$RESTORED" -ne 1 ]; then
+              rm -f debug.keystore
               keytool -genkeypair -v \
                 -keystore debug.keystore \
                 -storetype PKCS12 \
@@ -49,22 +64,27 @@ jobs:
             fi
           fi
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
       - name: Build Debug APK
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache
+          else
+            gradle :app:assembleDebug --no-daemon --no-configuration-cache
+          fi
+          APK_PATH="$(find app/build/outputs/apk -name '*.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "ERROR: APK file was not generated."
+            exit 1
+          fi
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          ls -lh "$APK_PATH"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: RailRelay-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 90
 
@@ -75,5 +95,5 @@ jobs:
           tag_name: latest
           name: RailRelay Latest APK
           body: Direct Android APK download for RailRelay. Tap app-debug.apk to download and install on Android.
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: ${{ env.APK_PATH }}
           make_latest: "true"
