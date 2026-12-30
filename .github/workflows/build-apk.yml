@@ -27,58 +27,145 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Configure Android SDK and licenses
+        shell: bash
         run: |
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          set +o pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           echo "sdk.dir=$SDK_DIR" > local.properties
-          mkdir -p "$SDK_DIR/licenses"
+
+          mkdir -p "$SDK_DIR/licenses" "$SDK_DIR/platforms"
+          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n' > "$SDK_DIR/licenses/android-sdk-license"
+          printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n' > "$SDK_DIR/licenses/android-sdk-preview-license"
+          printf '\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n' > "$SDK_DIR/licenses/google-gdk-license"
+
+          SDKMANAGER=""
           if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          else
+            FOUND="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "$FOUND" ]; then
+              SDKMANAGER="$FOUND"
+            fi
           fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER"
+            chmod +x "$SDKMANAGER" || true
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || true
+          else
+            echo "WARNING: sdkmanager not found under $SDK_DIR; Gradle will attempt auto-download."
+          fi
+
+          if [ -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -e "$SDK_DIR/platforms/android-37" ]; then
+            ln -s "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37"
+          fi
+
+          echo "Installed platforms:"
+          ls -1 "$SDK_DIR/platforms" 2>/dev/null || true
+          echo "Installed build-tools:"
+          ls -1 "$SDK_DIR/build-tools" 2>/dev/null || true
+
           if [ ! -f .env ]; then
             touch .env
           fi
 
       - name: Restore debug keystore
+        shell: bash
         run: |
-          if [ ! -f debug.keystore ]; then
-            RESTORED=0
-            if [ -f debug.keystore.base64 ]; then
-              if tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore 2>/dev/null && [ -s debug.keystore ]; then
-                RESTORED=1
-              fi
-            fi
-            if [ "$RESTORED" -ne 1 ]; then
+          NEED_GEN=1
+          if [ -f debug.keystore ] && keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            NEED_GEN=0
+          elif [ -f debug.keystore.base64 ]; then
+            if tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore 2>/dev/null \
+              && keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+              NEED_GEN=0
+              echo "Restored debug.keystore from debug.keystore.base64"
+            else
+              echo "WARNING: debug.keystore.base64 invalid; generating a fresh debug keystore."
               rm -f debug.keystore
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storetype PKCS12 \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
             fi
+          fi
+          if [ "$NEED_GEN" -eq 1 ]; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storetype PKCS12 \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Build Debug APK
+        shell: bash
         run: |
+          set +e
+          set +o pipefail
+
+          echo "Checking required project files..."
+          ls -la app/build.gradle.kts app/google-services.json debug.keystore local.properties .env 2>&1 || true
+
+          BUILD_CMD="gradle"
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            sed -i 's/\r$//' gradlew
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache
-          else
-            gradle :app:assembleDebug --no-daemon --no-configuration-cache
+            BUILD_CMD="./gradlew"
           fi
+
+          echo "Running $BUILD_CMD :app:assembleDebug"
+          $BUILD_CMD :app:assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
+            2>&1 | tee build.log
+          BUILD_EXIT="${PIPESTATUS[0]}"
+
+          if [ "$BUILD_EXIT" -ne 0 ]; then
+            echo "Build failed with exit code $BUILD_EXIT"
+            {
+              echo "### APK Build Failed (exit code $BUILD_EXIT)"
+              echo ""
+              echo '```text'
+              grep -E 'FAILURE:|What went wrong:|Execution failed|Could not |Failed to |Exception:|Caused by:|> |e: ' build.log | tail -n 35 || true
+              echo '--- LAST 35 LINES ---'
+              tail -n 35 build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            FIRST_ERR="$(grep -m 1 -E 'What went wrong:|Could not |Failed to |e: |Exception:' build.log || tail -n 1 build.log)"
+            echo "::error title=Build Debug APK failed::$FIRST_ERR"
+            exit "$BUILD_EXIT"
+          fi
+
           APK_PATH="$(find app/build/outputs/apk -name '*.apk' | head -n 1)"
           if [ -z "$APK_PATH" ]; then
             echo "ERROR: APK file was not generated."
+            echo "### APK Build Failed: APK file was not generated." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
           ls -lh "$APK_PATH"
+          {
+            echo "### APK Build Succeeded"
+            echo "Generated: \`$APK_PATH\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -93,7 +180,7 @@ jobs:
         continue-on-error: true
         with:
           tag_name: latest
-          name: RailRelay Latest APK
-          body: Direct Android APK download for RailRelay. Tap app-debug.apk to download and install on Android.
+          name: RailRelay Latest APK (v1.1)
+          body: Direct Android APK download for RailRelay v1.1. Tap app-debug.apk to download and install on Android.
           files: ${{ env.APK_PATH }}
           make_latest: "true"
